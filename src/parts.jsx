@@ -33,7 +33,10 @@ export const Details = ({ title, children }) => (
 export const Byline = () => (
   <div className="byline">
     <p>{META.date}</p>
-    <p>{META.authors}</p>
+    <p>
+      <cite style={{ display: 'block', font: '500 18px/1.3 var(--sans)', marginBottom: 12, textWrap: 'balance' }}>Stealing Exact Training Data from Other Clients during Federated Learning</cite>
+      {META.authors}
+    </p>
     <p>{META.affiliations}</p>
     <p className="links"><a href={META.paper}>Paper</a><a href={META.code}>Code</a></p>
   </div>
