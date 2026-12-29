@@ -1,0 +1,288 @@
+<Byline />
+
+Federated learning makes a simple promise. A group of hospitals, banks or law firms can fine-tune a language model together, and none of them has to show the others its text. Each one trains on its own machines and sends back only a gradient. A server averages the gradients and shares the updated model. By the time you see anything, everyone's data has been blended together.
+
+We took the seat of one ordinary participant and tried to undo the blending. We followed the protocol, asked the server for nothing extra, and looked only at the updates that every participant receives. That was enough to get other people's training sentences back, word for word.
+
+<Findings>
+<Finding big="100 of 128" share={100/128} color="#4285F4">
+
+private sentences came back exactly from one averaged gradient, and none of the sentences we accepted was wrong.[^intro] That gradient held 2.7 times as many tokens as the model’s hidden dimension, which is where the strongest earlier attack hits its limit.
+
+</Finding>
+<Finding big="80.2%" share={0.802} color="#34A853">
+
+of sentences still came back at four times the hidden dimension, with 384 private sentences in a single average.
+
+</Finding>
+<Finding big="0" share={0} color="#EA4335">
+
+exact sentences were recovered by the three earlier attacks we compared against, in every setting we tested.
+
+</Finding>
+</Findings>
+
+There are limits. The attack is built for one family of model architectures, it fades as more text goes into the average, and added noise stops it. We come back to all three [below](#what-stops-it).
+
+## Why averaging looked safe
+
+Language models are increasingly fine-tuned for medicine, finance and law, where the training data is exactly what people least want to share: patient notes, internal emails, legal memos. Federated learning is the standard answer, because nobody's corpus leaves their machine.
+
+Researchers have known for some time that a single gradient leaks a lot, particularly for images. For text, a line of attacks (TAG, FILM, LAMP, DAGER, SOMP) has shown that a server looking at one client's gradient can often reconstruct the batch behind it. Two things made these attacks less worrying in practice.
+
+First, they need the server's view. They assume the attacker sees each client's gradient on its own. A fellow participant only ever sees the average.
+
+Second, they break at scale. The strongest of them, DAGER, needs the gradient to hold fewer tokens than the model's hidden dimension, which is 768 for the smallest model we use. Past that point its test can no longer tell real tokens from false ones. We call this the wall.
+
+A curious participant has both problems at once. The average over every client behaves like one enormous batch, and even a handful of clients pushes it past the wall. The natural conclusion is that averaging protects you from your fellow participants.
+
+## The trick is subtraction
+
+Averaging doesn't protect you, and the reason is simple. If you know a sentence *exactly*, you can compute its gradient yourself. And if you can compute its gradient, you can take it out of the average.
+
+What's left is a quieter gradient. The sentences that were drowning out everything else are gone, and some that were hidden before now stand out. Recover those, subtract them, and look again. We call this **peeling**.
+
+"Exactly" matters. A sentence that is nearly right has a different gradient, so subtracting it adds noise instead of removing it. That's why the attack checks every guess before it accepts one.
+
+Here is how that played out in the run from the introduction. Four clients each fine-tuned Pythia-160M on 32 private sentences. After subtracting its own contribution, the attacker held 2,048 tokens mixed into one gradient, almost three times the model's hidden dimension.
+
+<RoundsChart n={1} />
+
+Those sentences were movie reviews. The same attack on a corpus of real office email shows more clearly what is at stake.
+
+<Quotes n={2} />
+
+## How the attack works
+
+Each round has the same shape: isolate the other clients' gradient, work out which words are in it, propose sentences, check them, and subtract the ones that pass.
+
+We'll follow a toy example. Five hospitals fine-tune a shared model on their clinical notes. You play the one trying to read what the other four trained on. You can click through every step, and the maths is folded away underneath for anyone who wants it.
+
+<Step k={1}>
+
+### Subtract yourself from the average
+
+</Step>
+
+The server only shares the average of the five gradients. You know your own, so you can remove it. That leaves the average of the other four, which we call the residual.
+
+<Residual n={3} />
+
+<Details title="The maths: getting the gradient from the model update">
+
+We consider federated full fine-tuning under FedAvg. In round $t$, each of the $c$ participating clients computes a gradient $G^{(j)}_t$ on its private batch at the shared parameters $\theta_t$. The server averages them and broadcasts the update:
+
+$$
+\theta_{t+1} = \theta_t - \eta\, G_t, \qquad G_t = \frac{1}{c}\sum_{j=1}^{c} G^{(j)}_t
+$$
+
+The attacker is honest-but-curious: it follows the protocol exactly. Because both $\theta_t$ and $\theta_{t+1}$ are broadcast, it can read off the aggregate as $G_t = (\theta_t - \theta_{t+1})/\eta$. It also knows its own contribution $G^{(\text{adv})}_t$, so it removes it:
+
+$$
+R_t = \frac{c\,G_t - G^{(\text{adv})}_t}{c-1} = \frac{1}{c-1}\sum_{j\neq \text{adv}} G^{(j)}_t
+$$
+
+The attack uses only the residual $R_t$ and the public weights, architecture and tokenizer.
+
+</Details>
+
+<Step k={2}>
+
+### Find out which words were used
+
+</Step>
+
+A word's input embedding only gets a gradient if the word was in someone's input. In a model with separate input and output embeddings, like Pythia, you can simply look for the rows that aren't zero. We call the result the bag. Models that share one embedding for both, like GPT-2, are messier, because every row gets some gradient. You can switch between the two below.
+
+<Bag n={4} />
+
+In the run from Figure 1, this step found 866 of the 921 tokens that were present, with no false ones.
+
+<Details title="The maths: finding the bag in untied and tied models">
+
+In models with *untied* embeddings (a separate input embedding $W_{\text{in}}$ and output matrix $W_{\text{out}}$, as in Pythia and GPT-J), the bag is the set of non-zero rows in the gradient of $W_{\text{in}}$. It needs no optimisation and no search. In the run from Figure 1, precision is 1.00 and recall is 0.94.
+
+Models with *tied* embeddings (GPT-2, Gemma, Llama-3.2-1B) are harder. The same matrix doubles as the output layer, and the output softmax sends a little gradient to *every* row, so the sparsity disappears. Here we take the top $K = 4096$ rows by gradient magnitude and solve for them jointly with the token directions described next. Tokens that never appeared as input come back with a direction near zero and get dropped. On GPT-2 this recovers 875 of 906 tokens (recall 0.97), but with low precision (0.21), since $K$ is far larger than the true set.
+
+</Details>
+
+<Details title="The maths: a fingerprint for each token">
+
+For each token in the bag, we also recover a direction that summarises the contexts it appeared in. We use these directions later, to verify sentences. They come from the gradient of the first MLP layer.
+
+In a *parallel-residual* block (Pythia, GPT-J), attention and the MLP read the same input side by side instead of one after the other. So the first MLP at position $i$ sees only that position's token embedding, and its activation $a_{\text{tok}}$ depends on nothing but the token. The attacker can compute it from the public weights.
+
+The gradient of the MLP's output projection is then a sum of known activations, weighted by unknown per-position gradients. Grouping positions by token:
+
+$$
+G_{\text{mlp}} = \sum_{\text{tok}\in B} d_{\text{tok}}\, a_{\text{tok}}^{\top}, \qquad d_{\text{tok}} = \sum_{\text{occurrences of tok}} \frac{\partial L}{\partial h^{(1)}}
+$$
+
+We know $G_{\text{mlp}}$ and every $a_{\text{tok}}$, so a least-squares solve gives each $d_{\text{tok}}$. The solution is unique as long as the activations of the distinct tokens are linearly independent.
+
+In plain terms, $d_{\text{tok}}$ is a fingerprint of everywhere the token appeared. It records how training wanted to change the hidden state at those positions, which depends on what came next.
+
+</Details>
+
+<Step k={3}>
+
+### Build sentences one word at a time
+
+</Step>
+
+The bag tells you the words but not their order, so we rebuild sentences with a beam search. Each possible next word gets two scores: how well it matches the residual (gradient evidence), and how likely it is under the language model (fluency). At each step we keep the best four. Try turning either score off to see what goes wrong.
+
+<Beam n={5} />
+
+The full attack needs both scores as well. In the run from Figure 1, removing the gradient evidence takes the count from 100 to zero. Removing fluency takes it to 48.
+
+<Details title="The maths: how the search runs and how words are scored">
+
+Every token in the bag seeds its own beam. At each step, every partial sentence is extended by every bag token, and the best $w = 4$ extensions survive. Once a prefix has at least three tokens, we also try ending it, with sentence-final punctuation or with a small set of "end-only" tokens (tokens whose gradient shows up only in the output matrix, meaning they were only ever the last token of a sentence). The best $w$ endings at each step go into the candidate pool, and their prefixes stay in the beam.
+
+Each extension is scored by two signals:
+
+$$
+\sigma(\hat{x}, \text{tok}) = \underbrace{\big\langle \phi(h_{\hat{x}}),\ \phi(-o_{\text{tok}})\big\rangle}_{\text{gradient evidence}} + \lambda \underbrace{\log p_\theta(\text{tok}\mid\hat{x})}_{\text{fluency}}
+$$
+
+**Gradient evidence.** The output-matrix row for a token, $o_{\text{tok}}$, turns out to be (up to sign) the sum of the final hidden states of every prefix that token followed in training, minus a background term shared by all rows. Because the model is causal, if our partial sentence $\hat{x}$ matches a real prefix, the hidden state we compute for it is *exactly* the one the client computed, and so it is one of the vectors inside that sum. If $h_{\hat{x}}$ points along $-o_{\text{tok}}$, that is evidence that the token came next.
+
+**Whitening.** The shared background term swamps that signal, so before comparing we pass both vectors through a transform $\phi$: rescale each dimension, subtract the mean, project out the top four principal directions, and normalise. This has mixed effects. It helps a lot on Enron and PubMed, but slightly hurts SST-2, where many phrases repeat.
+
+**Fluency.** The gradient evidence is statistical and sometimes rates a wrong continuation as highly as the right one. A small dose of ordinary language-model probability breaks those ties.
+
+</Details>
+
+<Step k={4}>
+
+### Check every guess against the gradient
+
+</Step>
+
+Most sentences the search proposes are wrong. But a real one leaves a mark that is hard to fake: every part of its gradient must be in the residual, all scaled by the same amount. We call that amount β. We accept a sentence if at least three of its words match the residual, their β values agree, and one of the matches falls near the end.[^end]
+
+<Verify n={6} />
+
+That last rule matters more than it looks. Without it, a sentence missing its final word could pass. That near miss would count as mostly right on an overlap score, but it wouldn't be the sentence, and it couldn't be peeled.
+
+<Details title="The maths: how β is computed and checked">
+
+For a candidate sentence, we run it through the model ourselves and look at its *anchors*: each distinct token except the last (the last token is only ever predicted, so it leaves no input gradient). For each anchor we get two gradients from the candidate, summed over every position where that token appears:
+
+- $g_{\text{tok}}$, the gradient on the input embedding, and
+- $u_{\text{tok}}$, the gradient on the first block's output.
+
+The residual has matching quantities: the input-embedding row $r_{\text{tok}}$, and the token direction $d_{\text{tok}}$ we recovered earlier. We fit a scale on the first pair and check that it also explains the second:
+
+$$
+\beta_{\text{tok}} = \frac{\langle g_{\text{tok}}, r_{\text{tok}}\rangle}{\lVert g_{\text{tok}}\rVert^2}, \qquad \text{then check}\quad d_{\text{tok}} \approx \beta_{\text{tok}}\, u_{\text{tok}}
+$$
+
+An anchor survives if both fits hold with a positive $\beta$. A candidate is accepted only if at least three anchors survive, their scales agree with each other, and a surviving anchor sits near the end of the sentence.
+
+In the run from Figure 1, all 100 accepted sentences are real training sentences. Precision can fall when sequences get long, as we show [below](#longer-sentences-are-harder).
+
+</Details>
+
+<Step k={5}>
+
+### Peel, then go again
+
+</Step>
+
+Some real sentences fail the check because they share words with other notes. Subtracting the sentences we have already recovered removes that overlap, so they can pass in a later round. Click through the passes to watch it happen.
+
+<Peel n={7} />
+
+<Details title="The maths: how the residual is updated">
+
+Each verified sentence comes with a scale $\beta_x$, which tells us how much of it is in the residual. Since we know the sentence exactly, we can compute its full gradient and remove precisely that much:
+
+$$
+R \leftarrow R_0 - \sum_{(x,\,\beta_x)\ \in\ \text{recovered}} \beta_x\, \nabla L(x;\theta)
+$$
+
+The subtraction always starts from the original residual $R_0$ and uses every sentence found so far.
+
+One small clean-up: after subtraction, a token's embedding row may keep a tiny leftover. If it has shrunk to a sliver of its original size, we zero it, so that token stops seeding new beams. The loop stops when a pass verifies nothing new.
+
+</Details>
+
+## How far it goes
+
+We ran the attack on Pythia-160M, Pythia-410M and GPT-J-6B, using movie reviews (SST-2), office email (Enron) and biomedical text (PubMed). We count a sentence only if every token matches the original, in order.
+
+### Past the wall
+
+Everything to the right of the dashed line holds more tokens than the model's hidden dimension. At 2.7 times that size, we still recover between 78% and 96% of sentences on Pythia-160M, depending on the dataset.
+
+<Recovery n={8} />
+
+Being under the wall is no guarantee either. On SST-2, GPT-J-6B gives up only 31% to 40% of its sentences while the gradient still holds fewer tokens than the hidden dimension.
+
+DAGER, FILM and SOMP recover no exact sentences anywhere on this chart. In fairness, they were designed for a server that sees individual gradients, and they do sometimes recover parts of sentences. The [paper](https://arxiv.org/abs/2611.24689) has the overlap scores.
+
+### How much is too much
+
+To find the edge, we took one model and kept adding text. At four times the hidden dimension, the attack still recovers 308 of 384 sentences, or 80.2%. Then it falls away: 41% to 43% at 5.3 times, and in our larger tests close to nothing by 20.
+
+<Sweep n={9} />
+
+It hardly matters how the text gets there. Many clients with small batches and a few clients with big ones follow almost the same curve once the gradient is past the wall. What counts is how many sentences are in the average.
+
+### Longer sentences are harder
+
+On Enron with 32 sentences, we recover everything for lengths between 16 and 48 tokens. That drops to 25% at 64 tokens and 6.25% at 96. The check gets less reliable too. Of the sentences it accepts, 80% are right at 64 tokens and 66.7% at 96, so with longer text some of what comes back is wrong.
+
+## What stops it
+
+We took the run from Figure 1, where the attack recovers 100 of 128 sentences, and repeated it with common defences and training variations.
+
+<Defences n={10} />
+
+### Noise works, at a cost we haven't measured
+
+Every level of Gaussian noise we tried brought exact recovery to zero, down to a standard deviation of 10⁻⁴. We did not measure what that noise does to the fine-tuned model, so we can't yet say how good a trade it is.
+
+### FedAdam works too, for now
+
+In the first round its update is close to the sign of the gradient, so the relative sizes our attack depends on are lost. That only shows that this attack fails against FedAdam. One that accounts for the optimiser might not.
+
+### Clipping doesn't help
+
+It left all 100 sentences recoverable, as did changing the number of local steps or the learning rate.
+
+## What we don't know yet
+
+### Other architectures
+
+The full attack only works on parallel-residual models such as Pythia and GPT-J. We tried a reduced version on GPT-2, and 38 of the 57 sentences it accepted were exact. Many popular models are built the GPT-2 way, one step after another, so this is the biggest open question.
+
+### Very large averages
+
+Peeling needs a first sentence to start from. When the average is so big that the first pass verifies nothing, there is nothing to subtract, and the attack is stuck.
+
+### Real deployments
+
+We attacked a single round of full fine-tuning on public research datasets. We have not tried this on a deployed federated system.
+
+### Why we're publishing this
+
+An attack like this could be misused. We are publishing it because people already rely on averaging for privacy, and they should know what it does and doesn't hide. Averaging alone is not a privacy guarantee. If the text is sensitive, federated fine-tuning needs protection that was designed for the job, and we hope this work helps people test it.
+
+The proofs, hyperparameters and remaining experiments are in the [paper](https://arxiv.org/abs/2611.24689), and the [code is on GitHub](https://github.com/DaSH-Lab-CSIS/client-stealing).
+
+## Authors
+
+Omkar Shrikanth\*, Soham Dambalkar\*, Parag Jyoti Pal\*, Advik Raj Basani and Arnab K. Paul.
+
+\*Equal contribution. First-author order was settled by a Clash Royale tournament.
+
+## Citation
+
+<Citation />
+
+[^intro]: The counts in the opening animation come from this run. Which bars return at each step is drawn at random, and we show your own share as the same size as everyone else's.
+
+[^end]: The toy example uses a stricter version of this rule: the word just before the last one has to match.
