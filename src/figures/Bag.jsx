@@ -22,7 +22,7 @@ export default function Bag({ n }) {
           const real = BAG.includes(w), fake = FAKE.includes(w), kept = tied ? real || fake : real;
           if (keep && !kept) return null;
           const v = vec(w, 16).map((x) => (real ? x : tied ? x * (fake ? 0.42 : 0.2) : 0));
-          return <div key={w} className={real || tied ? '' : 'z'}><span className={keep ? 'chip' + (real ? '' : ' bad') : ''}>{w}</span><Cells v={v} max={1} color="#1A73E8" thin /></div>;
+          return <div key={w} className={real || tied ? '' : 'z'}><span className={keep ? 'chip' + (real ? '' : ' bad') : ''}>{w}</span><Cells v={v} max={1} color="#4C35BC" thin /></div>;
         })}
       </div>
       <div className="btns"><button type="button" className="go" onClick={() => setKeep(!keep)}>{keep ? 'Show all words' : tied ? 'Keep the words with the largest gradients' : 'Keep the words with a gradient'}</button></div>

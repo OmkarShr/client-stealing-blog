@@ -66,6 +66,7 @@ export default function Intro() {
     <header className="intro" ref={box} style={{ height: `${(N + 1) * 100}svh` }}>
       <div className="stage">
         <canvas ref={canvas} role="img" aria-label="Short coloured bars stand for sentences from four clients. They blend into one grey block, then return in colour to their owners as the attack recovers them." />
+        <a className="home-link" href="https://omkarshr.dev/"><span aria-hidden="true">←</span> Home</a>
         <div className={'cap title' + (step === 0 ? ' on' : '')}>
           <h1>{META.title}</h1>
           <p>{META.dek}</p>

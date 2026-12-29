@@ -21,6 +21,7 @@ export default function App() {
       <Intro />
       <Rail />
       <main id="post"><Post components={components} /></main>
+      <footer className="post-footer"><a className="home-link" href="https://omkarshr.dev/"><span aria-hidden="true">←</span> Home</a></footer>
     </>
   );
 }

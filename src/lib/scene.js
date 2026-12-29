@@ -27,7 +27,7 @@ export function makeScene(cv, bars, { clients, rounds, total }) {
     W = cv.clientWidth; H = cv.clientHeight;
     cv.width = W * d; cv.height = H * d;
     g.setTransform(d, 0, 0, d, 0, 0);
-    const wide = W >= 860;
+    const wide = W >= 860 || matchMedia('(min-width:440px) and (max-height:560px)').matches;
     const x = wide ? W * 0.45 : 20, w = wide ? W * 0.51 : W - 40;
     const y = wide ? H * 0.17 : H * 0.45, h = wide ? H * 0.62 : H * 0.42;
     const gap = wide ? 26 : 12, cw = (w - gap * 3) / 4, rows = 16, pitch = (h * 0.52) / rows, bh = Math.max(3, Math.min(9, pitch * 0.56));
@@ -77,7 +77,7 @@ export function makeScene(cv, bars, { clients, rounds, total }) {
     if (a <= 0) return;
     g.globalAlpha = a; g.fillStyle = col; g.textAlign = align;
     g.font = `500 ${L.wide ? 14 : 13}px "Google Sans Variable", "Google Sans", sans-serif`;
-    g.fillText(s, x, y);
+    g.fillText(s, x, y, align === 'center' ? L.w : L.cw);
   };
   const pillShape = (w, h) => { g.beginPath(); g.roundRect(0, 0, w, h, h / 2); g.fill(); };
 

@@ -6,8 +6,8 @@ const A = [[4, 32], [8, 63], [12, 96], [16, 128], [20, 132], [32, 198], [40, 259
 const B = [[4, 13], [8, 32], [12, 46], [16, 63], [20, 67], [32, 128], [48, 176], [64, 198], [96, 308], [128, 209], [160, 192]];
 const pts = (rows, per, say) => rows.map(([k, got]) => { const m = k * per; return [(m * 8) / 768, (got / m) * 100, [say(k), `${got} of ${m} recovered, ${+((got / m) * 100).toFixed(1)}%`]]; });
 const series = [
-  { name: 'Adding clients (8 sentences each)', color: '#1A73E8', pts: pts(A, 8, (k) => `${k} clients × 8 sentences`) },
-  { name: 'Growing batches (4 clients)', color: '#F29900', pts: pts(B, 4, (k) => `4 clients × ${k} sentences`) },
+  { name: 'Adding clients (8 sentences each)', color: '#4C35BC', pts: pts(A, 8, (k) => `${k} clients × 8 sentences`) },
+  { name: 'Growing batches (4 clients)', color: '#C66A00', pts: pts(B, 4, (k) => `4 clients × ${k} sentences`) },
 ];
 export default function Sweep({ n }) {
   return (

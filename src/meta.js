@@ -8,8 +8,8 @@ export const META = {
   affiliations: 'BITS Pilani, Goa and MATS Research',
 };
 
-/* Each client keeps one Google colour everywhere on the page. */
-export const CLIENTS = ['#4285F4', '#EA4335', '#FBBC04', '#34A853'];
+/* Each client keeps one colour everywhere on the page. */
+export const CLIENTS = ['#5138D1', '#C62858', '#C66A00', '#008D96'];
 
 /* New sentences verified in each round of the demonstration run.
    Taken from the vector data behind Figure 9 of the paper, where every point is a whole number of sentences. */

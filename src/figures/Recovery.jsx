@@ -3,9 +3,9 @@ import { Figure, Seg } from '../parts.jsx';
 import Plot, { Legend } from './Plot.jsx';
 
 const M = [
-  ['Pythia-160M', '#1A73E8', [1 / 3, 4 / 3, 8 / 3, 32 / 3, 64 / 3, 128 / 3, 256 / 3]],
-  ['Pythia-410M', '#F29900', [0.25, 1, 2, 8, 16, 32, 64]],
-  ['GPT-J-6B', '#188038', [1 / 16, 0.25, 0.5, 2, 4, 8, 16]],
+  ['Pythia-160M', '#4C35BC', [1 / 3, 4 / 3, 8 / 3, 32 / 3, 64 / 3, 128 / 3, 256 / 3]],
+  ['Pythia-410M', '#C66A00', [0.25, 1, 2, 8, 16, 32, 64]],
+  ['GPT-J-6B', '#006B71', [1 / 16, 0.25, 0.5, 2, 4, 8, 16]],
 ];
 /* From the vector data behind Figures 4 to 6 of the paper. */
 const D = {

@@ -29,7 +29,7 @@ export default function Plot({ series, fx, ticks, label }) {
     <div className="pw">
       <svg ref={svg} className="plot" height={h} width={w} role="img" aria-label={label} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setTip(null)}>
         <rect x={X(1)} y={t} width={w - r - X(1)} height={h - t - b} fill="#fff" />
-        {[0, 25, 50, 75, 100].map((v) => <g key={v}><line x1={l} x2={w - r} y1={Y(v)} y2={Y(v)} stroke="#D3DBE5" /><text x={l - 8} y={Y(v) + 4} textAnchor="end">{v}</text></g>)}
+        {[0, 25, 50, 75, 100].map((v) => <g key={v}><line x1={l} x2={w - r} y1={Y(v)} y2={Y(v)} stroke="#DCD9E5" /><text x={l - 8} y={Y(v) + 4} textAnchor="end">{v}</text></g>)}
         {ticks.map(([v, s]) => <text key={s} x={X(v)} y={h - b + 20} textAnchor="middle">{s}</text>)}
         <text x={(l + w - r) / 2} y={h - 6} textAnchor="middle">Tokens ÷ hidden dimension</text>
         <line x1={X(1)} x2={X(1)} y1={t - 10} y2={h - b} stroke="#5F6368" strokeDasharray="4 4" /><text x={X(1) + 8} y={t - 10}>Past the wall</text>
